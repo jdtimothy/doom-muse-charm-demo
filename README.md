@@ -2,7 +2,7 @@
 
 The original Doom engine, compiled to WebAssembly, running on the
 [Muse Charm](https://www.meta.com/) — a 480 × 480 pocketable screen — with
-on-screen touch controls and Bluetooth / USB gamepad support.
+on-screen touch controls.
 
 This is not a clone and not a raycaster remake. It is Chocolate Doom (the
 faithful port of id Software's original engine) running id Software's real
@@ -26,13 +26,13 @@ python3 -m http.server 8000
 The engine (~2.3 MB) and the WAD (~4.2 MB) load from the page itself; there is
 no build step and nothing to install. On the Charm it runs full-screen at
 480 × 480 with a touch joystick, a rotation slider, and a fire button. A
-keyboard or gamepad works too.
+keyboard works too.
 
 ## What's in the box
 
 | Piece | What it is |
 |---|---|
-| `index.html` | The Charm wrapper: page, touch / keyboard / gamepad input translated into the engine's real key events, boot and status UI |
+| `index.html` | The Charm wrapper: page, touch / keyboard input translated into the engine's real key events, boot and status UI |
 | `assets/websockets-doom.wasm` / `.js` | Chocolate Doom compiled to WebAssembly (Cloudflare's doom-wasm port) |
 | `assets/doom1.wad` | id Software's official 1993 **shareware** IWAD — Episode 1 only |
 | `assets/default.cfg` | Engine configuration |

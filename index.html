@@ -146,7 +146,7 @@ a{ color:var(--amber); }
         <button class="volBtn" type="button" data-vol-delta="10" aria-label="Volume up">+</button>
       </div>
     </div>
-    <p class="tiny">Sound: effects ON via SDL / Web Audio at VOL 50% by default (adjust above or with VOL in-game) · Music OFF (−nomusic, the upstream port's default). Left thumbstick moves, right slider turns, centre FIRE shoots, USE opens doors. Keyboard &amp; gamepad still work — see 🎮 PAD.</p>
+    <p class="tiny">Sound: effects ON via SDL / Web Audio at VOL 50% by default (adjust above or with VOL in-game) · Music OFF (−nomusic, the upstream port's default). Left thumbstick moves, right slider turns, centre FIRE shoots, USE opens doors. Keyboard still works — see 🎮 PAD.</p>
   </div>
 
   <!-- PAD / KEYS TEST panel -->
@@ -158,7 +158,7 @@ a{ color:var(--amber); }
       <div class="kv"><span>Mapping</span><span id="gpMap">—</span></div>
       <div class="kv"><span>Connection guess</span><span id="gpGuess">—</span></div>
       <div class="kv"><span>Buttons / Axes</span><span id="gpCounts">—</span></div>
-      <p style="margin-top:8px; color:var(--dim)">Pair Bluetooth in Android settings or plug in USB, then press any pad button. The Gamepad API cannot reliably tell Bluetooth from USB — the guess above is only from the controller's name. In-game: left stick move/strafe, right stick turn, RT or A = fire, B = use, D-pad moves, Start = Enter, Select = Esc.</p>
+      <p style="margin-top:8px; color:var(--dim)">Pair Bluetooth in Android settings or plug in USB, then press any pad button. The Gamepad API cannot reliably tell Bluetooth from USB — the guess above is only from the controller's name. Note: gamepad input is not currently working in-game; this panel is a detection test only.</p>
       <div id="padBtns"></div>
       <div id="padAxes"></div>
       <button id="btnRumble" type="button">VIBRATION TEST (RUMBLE)</button>
@@ -180,8 +180,8 @@ a{ color:var(--amber); }
       <p><b>Engine:</b> Chocolate Doom — the community source port that reproduces the original 1993 id Software Doom engine as faithfully as possible — compiled to WebAssembly by Cloudflare's <b>doom-wasm</b> project (GPL-2.0). The exact files shipped here were taken verbatim from the project's own live demo (silentspacemarine.com) and hash-verified: websockets-doom.js sha256 a2909044…, websockets-doom.wasm sha256 6366f83a…, default.cfg sha256 eacd68e8… (pins published in behdad/marketa.behdad.org doom/BUILD.md).</p>
       <p><b>Game data:</b> doom1.wad — id Software's official 1993 <b>shareware</b> IWAD (4,196,020 bytes, Episode 1), freely redistributable under the original shareware terms. It is <b>not</b> the commercial DOOM.WAD and not Freedoom — it is the real original game data for the first episode.</p>
       <p><b>Honest limits:</b> This is the original engine code, but it is <b>not a native ARM binary</b>: a Muse Charm Space is a WebView app and has no native-binary / sideload path, so WebAssembly inside the WebView is the closest legitimate way to run the real engine on the Charm. Music is off (−nomusic, upstream default); sound effects play through SDL/Web Audio.</p>
-      <p><b>Credits:</b> id Software (Doom, shareware WAD) · Chocolate Doom team (engine port) · Cloudflare doom-wasm — Celso Martinho &amp; contributors (WebAssembly + WebSockets port, GPL-2.0) · This Charm wrapper: touch / keyboard / gamepad input translated into the engine's real key events, after the technique in Cloudflare's own carmack.js host.</p>
-      <p><b>Controls:</b> Touch — left thumbstick moves &amp; strafes (diagonals blend), right slider turns (drag further = turn faster, release to stop), centre FIRE shoots, USE opens doors &amp; flips switches, WPN cycles weapons, RUN pill latches run, ENTER confirms menus, ⏸ is Esc. Keyboard — WASD / arrows, Space fire, E use, Shift run, Tab map, Esc menu, 1–7 weapons. Gamepad &amp; keyboard — see PAD / KEYS TEST.</p>
+      <p><b>Credits:</b> id Software (Doom, shareware WAD) · Chocolate Doom team (engine port) · Cloudflare doom-wasm — Celso Martinho &amp; contributors (WebAssembly + WebSockets port, GPL-2.0) · This Charm wrapper: touch / keyboard input translated into the engine's real key events, after the technique in Cloudflare's own carmack.js host.</p>
+      <p><b>Controls:</b> Touch — left thumbstick moves &amp; strafes (diagonals blend), right slider turns (drag further = turn faster, release to stop), centre FIRE shoots, USE opens doors &amp; flips switches, WPN cycles weapons, RUN pill latches run, ENTER confirms menus, ⏸ is Esc. Keyboard — WASD / arrows, Space fire, E use, Shift run, Tab map, Esc menu, 1–7 weapons. Keyboard — see PAD / KEYS TEST.</p>
     </div>
     <button class="close" data-close type="button">CLOSE</button>
   </div>
