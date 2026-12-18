@@ -6,8 +6,8 @@ demo running on **their** Muse Charm. Read this whole file before acting.
 ## What this is
 
 - `index.html` — a self-contained Charm wrapper page (MIT, © Joshua Timothy).
-  It loads the engine, stages the game data, and translates touch, keyboard,
-  and gamepad input into the engine's real key events.
+  It loads the engine, stages the game data, and translates touch and
+  keyboard input into the engine's real key events.
 - `assets/websockets-doom.wasm` + `assets/websockets-doom.js` — Chocolate Doom
   compiled to WebAssembly (Cloudflare's doom-wasm port), GPL-2.0.
 - `assets/doom1.wad` — id Software's 1993 **shareware** IWAD, Episode 1 only,
@@ -75,6 +75,6 @@ above.
 - Page loads with no missing-asset errors (WAD and engine both fetch).
 - START begins the engine; the Doom title screen appears, then the
   attract-mode demo plays.
-- Touch joystick moves, fire button fires, gamepad/keyboard respond if used.
+- Touch joystick moves, fire button fires, keyboard responds if used.
 - Then the user confirms on their own Charm. Their confirmation — not your
   preview — closes the task.
