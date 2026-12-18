@@ -1,0 +1,704 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark only">
+<link rel="icon" href="data:,">
+<title>REAL DOOM — Original Engine (WASM)</title>
+<style>
+:root{ color-scheme: dark only; --red:#c1271b; --red2:#8f1a10; --amber:#ffb347; --ink:#f2e9d8; --dim:#b9ac93; --panel:#171310; --line:#3a2f24; }
+*{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+html,body{ height:100%; background:#000; overflow:hidden; }
+body{ font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; color:var(--ink); touch-action:manipulation; }
+#stage{ position:fixed; left:50%; top:50%; width:480px; height:480px; transform:translate(-50%,-50%); background:#000; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; }
+button{ font-family:inherit; color:var(--ink); background:#241c15; border:2px solid var(--line); border-radius:12px; cursor:pointer; }
+/* game frame — flush with the TOP of the stage, full width, true 4:3 (480x360).
+   The camera notch bites a small piece out of the top centre of the image: accepted, it's sky. */
+#screenWrap{ position:absolute; left:0; top:0; width:480px; height:360px; background:#000; overflow:hidden; }
+#canvas{ display:block; width:480px; height:360px; image-rendering:pixelated; background:#000; outline:none; }
+/* control deck — y 360-480, dark panel */
+#deck{ position:absolute; left:0; top:360px; width:480px; height:120px; background:linear-gradient(#1d1712, #120e0a); border-top:2px solid var(--line); }
+#status{ position:absolute; left:140px; top:104px; width:200px; height:14px; font-size:10px; color:var(--dim); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:14px; }
+/* top row of deck: small pills (PAD / ABOUT / RUN / ENTER / ESC) */
+.pill{ position:absolute; top:2px; height:24px; min-height:24px; font-size:10.5px; font-weight:900; letter-spacing:.5px; border-radius:12px; padding:0 4px; }
+#btnPad{ left:106px; width:48px; }
+#btnAbout{ left:158px; width:52px; }
+#btnRun{ left:214px; width:52px; }
+#btnRun.on{ background:var(--red); border-color:#ff7a5c; color:#fff; }
+#kEnter{ left:270px; width:56px; }
+#btnVol{ left:332px; width:96px; }
+#btnEsc{ left:434px; top:0px; width:38px; height:26px; min-height:26px; font-size:12px; }
+/* volume — master-gain control (in-app only, not system volume) */
+.volHead{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+.volHead .volTitle{ font-size:11px; font-weight:900; letter-spacing:1px; color:var(--dim); }
+.volLabel{ font-size:14px; font-weight:900; color:var(--amber); white-space:nowrap; }
+.volRow{ display:flex; align-items:center; gap:8px; width:100%; margin-top:6px; }
+.volBtn{ width:48px; height:48px; min-width:48px; min-height:48px; flex:0 0 48px; font-size:22px; font-weight:900; line-height:1; border-radius:12px; padding:0; }
+input[type="range"].volSlider{ -webkit-appearance:none; appearance:none; flex:1; min-width:0; height:48px; min-height:48px; background:transparent; cursor:pointer; }
+input[type="range"].volSlider::-webkit-slider-runnable-track{ height:10px; background:#0d0b09; border:1px solid var(--line); border-radius:5px; }
+input[type="range"].volSlider::-webkit-slider-thumb{ -webkit-appearance:none; appearance:none; width:28px; height:28px; margin-top:-10px; border-radius:50%; background:radial-gradient(circle at 50% 32%, #57452c, #2b2013 75%); border:2px solid #6d5836; box-shadow:0 2px 6px rgba(0,0,0,.6); }
+input[type="range"].volSlider::-moz-range-track{ height:10px; background:#0d0b09; border:1px solid var(--line); border-radius:5px; }
+input[type="range"].volSlider::-moz-range-thumb{ width:26px; height:26px; border-radius:50%; background:#57452c; border:2px solid #6d5836; }
+#volBoot{ margin-top:14px; width:100%; max-width:352px; background:#171310; border:2px solid var(--line); border-radius:14px; padding:10px 12px 6px; text-align:left; }
+#volPanel .volBox{ background:#0d0b09; border:1px solid var(--line); border-radius:14px; padding:12px; margin-top:4px; }
+#btnVol.volLabel{ font-size:10.5px; }
+/* joystick — base 110px, centre (70,420); knob 52px */
+#joyBase{ position:absolute; left:15px; top:5px; width:110px; height:110px; border-radius:50%; background:radial-gradient(circle at 50% 42%, #2e251b, #171208 72%); border:2px solid var(--line); touch-action:none; }
+#joyBase .ring{ position:absolute; inset:10px; border-radius:50%; border:1px dashed #453723; pointer-events:none; }
+#joyKnob{ position:absolute; left:29px; top:29px; width:52px; height:52px; border-radius:50%; background:radial-gradient(circle at 50% 32%, #57452c, #2b2013 75%); border:2px solid #6d5836; box-shadow:0 3px 8px rgba(0,0,0,.6); pointer-events:none; }
+#joyBase .lbl{ position:absolute; left:0; bottom:5px; width:110px; text-align:center; font-size:8.5px; font-weight:700; letter-spacing:1.5px; color:var(--dim); pointer-events:none; }
+/* centre FIRE — 76px round, centre (240,422), the biggest button on the deck */
+#btnFire{ position:absolute; left:202px; top:24px; width:76px; height:76px; border-radius:50%; background:radial-gradient(circle at 50% 35%, #d63a26, var(--red2)); border:3px solid #ff7a5c; color:#fff; font-size:16px; font-weight:900; letter-spacing:1px; }
+#btnFire:active, #btnFire.held{ background:radial-gradient(circle at 50% 35%, #ff5a3c, #a02010); }
+/* USE + weapon cycle — 48px rounds flanking FIRE */
+.rnd{ position:absolute; width:48px; height:48px; min-height:48px; border-radius:50%; font-size:10px; font-weight:900; line-height:1.15; padding:0 2px; }
+.rnd small{ display:block; font-size:7.5px; font-weight:700; color:var(--dim); }
+#kWeap{ left:150px; top:38px; }
+#kUse{ left:282px; top:38px; }
+button:active, button.held{ background:#4a2417; border-color:var(--red); }
+/* turn slider — track 150x44, centre (390,425); springs back to centre */
+#turnLbl{ position:absolute; left:315px; top:28px; width:150px; text-align:center; font-size:9.5px; font-weight:700; letter-spacing:2px; color:var(--dim); }
+#turnTrack{ position:absolute; left:315px; top:43px; width:150px; height:44px; border-radius:22px; background:#0d0b09; border:2px solid var(--line); touch-action:none; }
+#turnTrack .arr{ position:absolute; top:0; height:44px; display:flex; align-items:center; font-size:15px; color:var(--dim); pointer-events:none; }
+#turnTrack .arr.l{ left:8px; } #turnTrack .arr.r{ right:8px; }
+#turnTrack .notch{ position:absolute; left:73px; top:6px; width:2px; height:30px; background:#3a2f24; pointer-events:none; }
+#turnKnob{ position:absolute; left:52px; top:2px; width:46px; height:38px; border-radius:12px; background:radial-gradient(circle at 50% 30%, #57452c, #2b2013 78%); border:2px solid #6d5836; box-shadow:0 3px 8px rgba(0,0,0,.6); pointer-events:none; }
+#turnKnob.spring{ transition:transform .13s ease-out; }
+/* boot overlay */
+#boot{ position:absolute; inset:0; background:#050303; z-index:5; display:flex; flex-direction:column; align-items:center; padding:64px 54px 20px; text-align:center; }
+#boot h1{ font-size:44px; font-weight:900; letter-spacing:2px; color:var(--red); text-shadow:0 3px 0 #3d0a05, 0 6px 14px #000; line-height:1; }
+#boot .sub{ margin-top:8px; font-size:13px; color:var(--amber); font-weight:700; letter-spacing:1px; }
+#boot .desc{ margin-top:12px; font-size:12.5px; line-height:1.5; color:var(--dim); }
+#bootStatus{ margin-top:14px; font-size:12.5px; color:var(--ink); min-height:36px; line-height:1.45; }
+#bootStatus.err{ color:#ff8a70; }
+#btnStart{ margin-top:6px; width:250px; height:60px; min-height:48px; font-size:19px; font-weight:900; letter-spacing:1px; background:radial-gradient(circle at 50% 30%, #d63a26, var(--red2)); border:3px solid #ff7a5c; color:#fff; border-radius:16px; }
+#btnStart:disabled{ opacity:.45; }
+#btnRetry{ display:none; margin-top:8px; width:180px; height:48px; font-weight:900; }
+#boot .tiny{ margin-top:auto; font-size:10.5px; line-height:1.5; color:#7d7261; }
+/* panels */
+.panel{ position:absolute; left:48px; top:48px; width:384px; height:384px; background:var(--panel); border:2px solid var(--line); border-radius:18px; z-index:10; display:none; flex-direction:column; padding:16px 18px; }
+.panel.open{ display:flex; }
+.panel h2{ font-size:16px; letter-spacing:1px; color:var(--amber); }
+.panel .body{ flex:1; overflow-y:auto; margin-top:10px; font-size:12.5px; line-height:1.55; color:var(--ink); }
+.panel .body p{ margin-bottom:9px; }
+.panel .body b{ color:var(--amber); }
+.panel .close{ margin-top:10px; height:48px; min-height:48px; font-weight:900; font-size:14px; }
+.kv{ display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #2a211a; padding:5px 0; }
+.kv span:first-child{ color:var(--dim); }
+.kv span:last-child{ text-align:right; word-break:break-all; }
+#padBtns{ display:flex; flex-wrap:wrap; gap:5px; margin-top:8px; }
+.pbtn{ min-width:34px; height:34px; padding:0 6px; border-radius:8px; border:1px solid var(--line); background:#0d0b09; font-size:11px; display:flex; align-items:center; justify-content:center; }
+.pbtn.on{ background:var(--red); color:#fff; border-color:#ff7a5c; }
+.axrow{ display:flex; align-items:center; gap:8px; margin-top:6px; font-size:11px; }
+.axrow .bar{ flex:1; height:10px; background:#0d0b09; border:1px solid var(--line); border-radius:5px; position:relative; }
+.axrow .bar i{ position:absolute; top:1px; bottom:1px; width:8px; border-radius:4px; background:var(--amber); }
+#btnRumble{ margin-top:12px; width:100%; height:48px; min-height:48px; font-weight:900; }
+a{ color:var(--amber); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="screenWrap"><canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas></div>
+
+  <!-- control deck -->
+  <div id="deck">
+    <button class="pill" id="btnPad" type="button">🎮 PAD</button>
+    <button class="pill" id="btnAbout" type="button">ABOUT</button>
+    <button class="pill" id="btnRun" type="button" aria-label="Run toggle">RUN</button>
+    <button class="pill" id="kEnter" type="button" aria-label="Enter / menu confirm">ENTER</button>
+    <button class="pill volLabel" id="btnVol" type="button" aria-label="Volume — open volume control">VOL 50%</button>
+    <button class="pill" id="btnEsc" type="button" aria-label="Pause / menu (Esc)">⏸</button>
+
+    <div id="joyBase" role="application" aria-label="Movement joystick — push to move, diagonals blend, push far to run with RUN on">
+      <div class="ring"></div>
+      <div id="joyKnob"></div>
+      <div class="lbl">MOVE</div>
+    </div>
+
+    <button class="rnd" id="kWeap" type="button" aria-label="Next weapon">WPN<small>NEXT</small></button>
+    <button id="btnFire" type="button" aria-label="Fire (hold)">FIRE</button>
+    <button class="rnd" id="kUse" type="button" aria-label="Use / open doors">USE<small>OPEN</small></button>
+
+    <div id="turnLbl">◀ TURN ▶</div>
+    <div id="turnTrack" role="application" aria-label="Turn slider — drag left or right to rotate, release to stop">
+      <span class="arr l">◀</span><span class="arr r">▶</span>
+      <div class="notch"></div>
+      <div id="turnKnob"></div>
+    </div>
+
+    <div id="status">Engine not started — tap START on the title screen.</div>
+  </div>
+
+  <!-- boot / title -->
+  <div id="boot">
+    <h1>DOOM</h1>
+    <div class="sub">THE ORIGINAL ENGINE — WEBSASSEMBLY</div>
+    <p class="desc">Chocolate Doom (the original id engine, faithfully ported) compiled to WebAssembly, running id Software's shareware <b>doom1.wad</b> — Episode 1: Knee-Deep in the Dead, all 9 maps. Not a clone, not a raycaster remake.</p>
+    <div id="bootStatus">Ready. START loads the engine (~2.3 MB) + WAD (~4.2 MB) from this app.</div>
+    <button id="btnStart" type="button">▶ START ENGINE</button>
+    <button id="btnRetry" type="button">↻ RETRY</button>
+    <div id="volBoot">
+      <div class="volHead"><span class="volTitle">SOUND VOLUME</span><span class="volLabel" data-vol-label>VOL 50%</span></div>
+      <div class="volRow">
+        <button class="volBtn" type="button" data-vol-delta="-10" aria-label="Volume down">−</button>
+        <input class="volSlider" type="range" min="0" max="100" step="1" value="50" aria-label="Volume">
+        <button class="volBtn" type="button" data-vol-delta="10" aria-label="Volume up">+</button>
+      </div>
+    </div>
+    <p class="tiny">Sound: effects ON via SDL / Web Audio at VOL 50% by default (adjust above or with VOL in-game) · Music OFF (−nomusic, the upstream port's default). Left thumbstick moves, right slider turns, centre FIRE shoots, USE opens doors. Keyboard &amp; gamepad still work — see 🎮 PAD.</p>
+  </div>
+
+  <!-- PAD / KEYS TEST panel -->
+  <div class="panel" id="padPanel">
+    <h2>🎮⌨ PAD / KEYS TEST</h2>
+    <div class="body">
+      <div class="kv"><span>Status</span><span id="gpStatus">No gamepad detected</span></div>
+      <div class="kv"><span>Controller ID</span><span id="gpId">—</span></div>
+      <div class="kv"><span>Mapping</span><span id="gpMap">—</span></div>
+      <div class="kv"><span>Connection guess</span><span id="gpGuess">—</span></div>
+      <div class="kv"><span>Buttons / Axes</span><span id="gpCounts">—</span></div>
+      <p style="margin-top:8px; color:var(--dim)">Pair Bluetooth in Android settings or plug in USB, then press any pad button. The Gamepad API cannot reliably tell Bluetooth from USB — the guess above is only from the controller's name. In-game: left stick move/strafe, right stick turn, RT or A = fire, B = use, D-pad moves, Start = Enter, Select = Esc.</p>
+      <div id="padBtns"></div>
+      <div id="padAxes"></div>
+      <button id="btnRumble" type="button">VIBRATION TEST (RUMBLE)</button>
+      <div id="rumbleNote" style="margin-top:6px; color:var(--dim); font-size:11.5px;"></div>
+      <p style="margin-top:14px;"><b>⌨ KEYS — WIRED / BLUETOOTH KEYBOARD TEST</b></p>
+      <div class="kv"><span>Last key pressed</span><span id="kbLast">— nothing yet —</span></div>
+      <div class="kv"><span>Keydowns received</span><span id="kbCount">0</span></div>
+      <div class="kv"><span>Recent keys</span><span id="kbRecent">—</span></div>
+      <p style="margin-top:8px; color:var(--dim)">Plug a USB keyboard into the Charm (USB-C / OTG adapter if needed) or pair a Bluetooth keyboard, tap the game once to give it focus, then press any key — it will show here.</p>
+      <p style="margin-top:8px; color:var(--dim)">Honest note: whether a wired keyboard works depends on (1) the Charm's USB port supporting USB host/OTG for HID devices — a hardware/Android question this app cannot control — and (2) Android delivering the key events to the WebView. If your keys show up here, it works: the game controls (WASD / arrows, Ctrl fire, Space use, Enter, Esc) are already mapped into the engine.</p>
+    </div>
+    <button class="close" data-close type="button">CLOSE</button>
+  </div>
+
+  <!-- ABOUT panel -->
+  <div class="panel" id="aboutPanel">
+    <h2>ABOUT — WHAT IS ACTUALLY RUNNING</h2>
+    <div class="body">
+      <p><b>Engine:</b> Chocolate Doom — the community source port that reproduces the original 1993 id Software Doom engine as faithfully as possible — compiled to WebAssembly by Cloudflare's <b>doom-wasm</b> project (GPL-2.0). The exact files shipped here were taken verbatim from the project's own live demo (silentspacemarine.com) and hash-verified: websockets-doom.js sha256 a2909044…, websockets-doom.wasm sha256 6366f83a…, default.cfg sha256 eacd68e8… (pins published in behdad/marketa.behdad.org doom/BUILD.md).</p>
+      <p><b>Game data:</b> doom1.wad — id Software's official 1993 <b>shareware</b> IWAD (4,196,020 bytes, Episode 1), freely redistributable under the original shareware terms. It is <b>not</b> the commercial DOOM.WAD and not Freedoom — it is the real original game data for the first episode.</p>
+      <p><b>Honest limits:</b> This is the original engine code, but it is <b>not a native ARM binary</b>: a Muse Charm Space is a WebView app and has no native-binary / sideload path, so WebAssembly inside the WebView is the closest legitimate way to run the real engine on the Charm. Music is off (−nomusic, upstream default); sound effects play through SDL/Web Audio.</p>
+      <p><b>Credits:</b> id Software (Doom, shareware WAD) · Chocolate Doom team (engine port) · Cloudflare doom-wasm — Celso Martinho &amp; contributors (WebAssembly + WebSockets port, GPL-2.0) · This Charm wrapper: touch / keyboard / gamepad input translated into the engine's real key events, after the technique in Cloudflare's own carmack.js host.</p>
+      <p><b>Controls:</b> Touch — left thumbstick moves &amp; strafes (diagonals blend), right slider turns (drag further = turn faster, release to stop), centre FIRE shoots, USE opens doors &amp; flips switches, WPN cycles weapons, RUN pill latches run, ENTER confirms menus, ⏸ is Esc. Keyboard — WASD / arrows, Space fire, E use, Shift run, Tab map, Esc menu, 1–7 weapons. Gamepad &amp; keyboard — see PAD / KEYS TEST.</p>
+    </div>
+    <button class="close" data-close type="button">CLOSE</button>
+  </div>
+
+  <!-- VOLUME panel -->
+  <div class="panel" id="volPanel">
+    <h2>🔊 VOLUME</h2>
+    <div class="body">
+      <div class="volBox">
+        <div class="volHead"><span class="volTitle">GAME VOLUME</span><span class="volLabel" data-vol-label>VOL 50%</span></div>
+        <div class="volRow">
+          <button class="volBtn" type="button" data-vol-delta="-10" aria-label="Volume down">−</button>
+          <input class="volSlider" type="range" min="0" max="100" step="1" value="50" aria-label="Volume">
+          <button class="volBtn" type="button" data-vol-delta="10" aria-label="Volume up">+</button>
+        </div>
+      </div>
+      <p style="margin-top:10px; color:var(--dim)">In-app game volume only — this does not change the Charm's system volume. Default is 50%; your choice is remembered on this device for next launch. Drag the slider or use − / + (10% steps). Takes effect immediately, even mid-game.</p>
+    </div>
+    <button class="close" data-close type="button">CLOSE</button>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var $ = function(id){ return document.getElementById(id); };
+var canvas = $("canvas"), statusEl = $("status"), bootEl = $("boot"),
+    bootStatus = $("bootStatus"), btnStart = $("btnStart"), btnRetry = $("btnRetry");
+var engineState = "idle"; // idle | loading | running | error
+var runtimeReady = false;
+
+function setStatus(t){ statusEl.textContent = t; }
+function setBoot(t, isErr){ bootStatus.textContent = t; bootStatus.className = isErr ? "err" : ""; }
+
+/* ---------- volume: master gain, default 50% ----------
+   SDL (Emscripten) connects its ScriptProcessorNode straight to
+   AudioContext.destination at full volume. We intercept that connect
+   (installed here, before the engine script is ever loaded) and reroute
+   it through a GainNode. Default gain is 0.50; a saved choice in
+   localStorage overrides the default so 50% is not forced every launch.
+   In-app game volume only — system volume is never touched. */
+var VOL_KEY = "real-doom-vol";
+var volPct = 50;
+try{
+  var savedVol = localStorage.getItem(VOL_KEY);
+  if(savedVol !== null && savedVol !== ""){
+    var pv = parseInt(savedVol, 10);
+    if(!isNaN(pv)) volPct = Math.max(0, Math.min(100, pv));
+  }
+}catch(e){}
+var masterGain = null, masterCtx = null, gainRoutedNode = null;
+function gainForContext(ctx){
+  if(masterGain && masterCtx === ctx) return masterGain;
+  try{
+    masterGain = ctx.createGain();
+    masterGain.gain.value = volPct / 100;
+    masterCtx = ctx;
+    // GainNode is not a ScriptProcessorNode, so this connect is not re-intercepted.
+    masterGain.connect(ctx.destination);
+  }catch(e){ masterGain = null; masterCtx = null; }
+  return masterGain;
+}
+function applyVolume(){
+  if(masterGain && masterCtx){
+    try{
+      if(masterGain.gain.setTargetAtTime) masterGain.gain.setTargetAtTime(volPct / 100, masterCtx.currentTime, 0.02);
+      else masterGain.gain.value = volPct / 100;
+    }catch(e){ try{ masterGain.gain.value = volPct / 100; }catch(_){} }
+  }
+}
+try{
+  var origAudioConnect = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function(dest){
+    try{
+      var isDest = false;
+      try{ isDest = dest && this.context && dest === this.context.destination; }catch(_){}
+      var isScript = false;
+      try{ isScript = (typeof ScriptProcessorNode !== "undefined" && this instanceof ScriptProcessorNode) || !!this.onaudioprocess; }catch(_){}
+      // Only reroute nodes heading straight to the destination; the GainNode itself is not a script processor.
+      if(isDest && isScript && !(typeof GainNode !== "undefined" && this instanceof GainNode)){
+        var g = gainForContext(this.context);
+        if(g){ gainRoutedNode = this; origAudioConnect.call(this, g); return dest; }
+      }
+    }catch(e){}
+    return origAudioConnect.apply(this, arguments);
+  };
+}catch(e){}
+/* Fallback: if SDL's node somehow connected before the patch or bypassed it,
+   rewire it through the gain. Runs while the engine is up. */
+setInterval(function(){
+  try{
+    var M = window.Module;
+    if(!M || !M.SDL || !M.SDL.audioContext || !M.SDL.audio || !M.SDL.audio.scriptProcessorNode) return;
+    var node = M.SDL.audio.scriptProcessorNode, ctx = M.SDL.audioContext;
+    if(gainRoutedNode === node && masterGain && masterCtx === ctx) return;
+    var g = gainForContext(ctx);
+    if(!g) return;
+    try{ node.disconnect(); }catch(e){}
+    node.connect(ctx.destination); // patched connect routes via gain
+    applyVolume();
+  }catch(e){}
+}, 500);
+function updateVolUI(){
+  var txt = "VOL " + volPct + "%";
+  Array.prototype.forEach.call(document.querySelectorAll("[data-vol-label]"), function(el){ el.textContent = txt; });
+  var bv = $("btnVol"); if(bv) bv.textContent = txt;
+  Array.prototype.forEach.call(document.querySelectorAll(".volSlider"), function(sl){ if(+sl.value !== volPct) sl.value = volPct; });
+}
+function setVolume(p, save){
+  volPct = Math.max(0, Math.min(100, Math.round(+p) || 0));
+  applyVolume();
+  updateVolUI();
+  if(save !== false){ try{ localStorage.setItem(VOL_KEY, String(volPct)); }catch(e){} }
+}
+Array.prototype.forEach.call(document.querySelectorAll(".volSlider"), function(sl){
+  sl.addEventListener("input", function(){ setVolume(+sl.value, true); });
+  sl.addEventListener("change", function(){ setVolume(+sl.value, true); });
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-vol-delta]"), function(b){
+  b.addEventListener("click", function(){
+    setVolume(volPct + (+b.getAttribute("data-vol-delta")), true);
+    try{ if(navigator.vibrate) navigator.vibrate(8); }catch(e){}
+  });
+});
+updateVolUI();
+
+/* ---------- engine key injection (same technique as upstream carmack.js) ---------- */
+function sendKey(keyCode, type){
+  if(!runtimeReady) return;
+  try{
+    var ce = new Event(type, { bubbles:true, cancelable:true });
+    ce.keyCode = keyCode; ce.which = keyCode;
+    canvas.dispatchEvent(ce);
+  }catch(e){}
+}
+function keyDown(code){ sendKey(code, "keydown"); }
+function keyUp(code){ sendKey(code, "keyup"); }
+
+/* Doom keys (JS keyCodes SDL maps into the engine) */
+var K = { W:87, A:65, S:83, D:68, UP:38, DOWN:40, LEFT:37, RIGHT:39,
+          FIRE:32, USE:69, RUN:16, ENTER:13, ESC:27, TAB:9 };
+
+var held = {}; // code -> refcount (merged across input sources)
+var srcState = {}; // sourceId -> { code:true }
+function srcDown(src, code){
+  var s = srcState[src] || (srcState[src] = {});
+  if(!s[code]){ s[code] = true; if(!held[code]){ held[code]=1; keyDown(code);} else held[code]++; }
+}
+function srcUp(src, code){
+  var s = srcState[src]; if(!s || !s[code]) return;
+  delete s[code]; held[code]--; if(held[code] <= 0){ delete held[code]; keyUp(code); }
+}
+function srcReleaseAll(src){
+  var s = srcState[src]; if(!s) return;
+  Object.keys(s).forEach(function(c){ srcUp(src, +c); });
+}
+/* make one source's held set exactly match `want` (array of codes) */
+function srcSync(src, want){
+  var s = srcState[src] || (srcState[src] = {});
+  Object.keys(s).forEach(function(c){ if(want.indexOf(+c) < 0) srcUp(src, +c); });
+  want.forEach(function(c){ srcDown(src, c); });
+}
+function pulseKey(src, code, ms){
+  srcDown(src, code);
+  setTimeout(function(){ srcUp(src, code); }, ms || 90);
+}
+
+/* ---------- hold-to-press buttons ---------- */
+function bindBtn(el, codes, src, extra){
+  if(!el) return;
+  el.addEventListener("pointerdown", function(e){
+    e.preventDefault();
+    try{ el.setPointerCapture(e.pointerId); }catch(err){}
+    el.classList.add("held");
+    codes.forEach(function(c){ srcDown(src, c); });
+    if(extra) extra();
+  });
+  function end(e){
+    el.classList.remove("held");
+    codes.forEach(function(c){ srcUp(src, c); });
+  }
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("lostpointercapture", end);
+  el.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+}
+bindBtn($("btnFire"), [K.FIRE], "t-fire", function(){ try{ if(navigator.vibrate) navigator.vibrate(10); }catch(e){} });
+bindBtn($("kUse"),    [K.USE], "t-use");
+bindBtn($("kEnter"),  [K.ENTER], "t-enter");
+
+/* weapon cycle — steps through the number keys 1..7 (engine ignores ones you don't own) */
+var weapIdx = 1; // start on pistol (key '2', index 1)
+$("kWeap").addEventListener("click", function(){
+  weapIdx = (weapIdx + 1) % 7;
+  pulseKey("t-weap", 49 + weapIdx, 90);
+  setStatus("Weapon key " + (weapIdx + 1) + " sent — engine switches if you own it.");
+  try{ if(navigator.vibrate) navigator.vibrate(8); }catch(e){}
+});
+
+/* RUN — latching toggle */
+var runOn = false;
+$("btnRun").addEventListener("click", function(){
+  runOn = !runOn;
+  this.classList.toggle("on", runOn);
+  if(runOn) srcDown("t-run", K.RUN); else srcUp("t-run", K.RUN);
+  setStatus(runOn ? "RUN latched ON — push the stick to move fast." : "RUN off — walking pace.");
+});
+
+/* pause / menu — momentary Esc */
+$("btnEsc").addEventListener("click", function(){
+  pulseKey("t-esc", K.ESC, 90);
+  setStatus("Menu (Esc) sent — stick up/down + ENTER to choose.");
+});
+
+/* ---------- movement joystick (left thumb) ----------
+   Push = move, left/right = strafe, diagonals blend. Small dead zone.
+   Pointer capture keeps the drag live anywhere in the deck. */
+(function(){
+  var base = $("joyBase"), knob = $("joyKnob");
+  var active = false, pid = null;
+  var DZ = 0.28, FULL = 42; // px of travel for full deflection
+  function apply(e){
+    var r = base.getBoundingClientRect();
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var dx = (e.clientX - cx) / FULL, dy = (e.clientY - cy) / FULL;
+    var mag = Math.sqrt(dx*dx + dy*dy);
+    if(mag > 1){ dx /= mag; dy /= mag; mag = 1; }
+    knob.style.transform = "translate(" + (dx * 27).toFixed(1) + "px," + (dy * 27).toFixed(1) + "px)";
+    var want = [];
+    if(mag > DZ){
+      if(dy < -DZ) want.push(K.W);
+      if(dy >  DZ) want.push(K.S);
+      if(dx < -DZ) want.push(K.A);
+      if(dx >  DZ) want.push(K.D);
+    }
+    srcSync("joy", want);
+  }
+  function reset(){
+    active = false; pid = null;
+    knob.style.transform = "translate(0px,0px)";
+    srcReleaseAll("joy");
+  }
+  base.addEventListener("pointerdown", function(e){
+    e.preventDefault();
+    active = true; pid = e.pointerId;
+    try{ base.setPointerCapture(e.pointerId); }catch(err){}
+    apply(e);
+  });
+  base.addEventListener("pointermove", function(e){ if(active && e.pointerId === pid) apply(e); });
+  base.addEventListener("pointerup", function(e){ if(e.pointerId === pid) reset(); });
+  base.addEventListener("pointercancel", reset);
+  base.addEventListener("lostpointercapture", function(){ if(active) reset(); });
+  base.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+})();
+
+/* ---------- turn slider (right thumb) ----------
+   Drag left/right: deflection sets turn speed (duty-cycled key holds,
+   further = faster). Springs back to centre on release = zero turn. */
+var sliderVal = 0;
+(function(){
+  var track = $("turnTrack"), knob = $("turnKnob");
+  var active = false, pid = null;
+  var TRAVEL = 52; // px each way from centre
+  function apply(e){
+    var r = track.getBoundingClientRect();
+    var cx = r.left + r.width / 2;
+    var off = e.clientX - cx;
+    if(off > TRAVEL) off = TRAVEL;
+    if(off < -TRAVEL) off = -TRAVEL;
+    sliderVal = off / TRAVEL;
+    knob.style.transform = "translateX(" + off.toFixed(1) + "px)";
+  }
+  function release(){
+    active = false; pid = null;
+    sliderVal = 0;
+    knob.classList.add("spring");
+    knob.style.transform = "translateX(0px)";
+    srcReleaseAll("slider");
+  }
+  track.addEventListener("pointerdown", function(e){
+    e.preventDefault();
+    active = true; pid = e.pointerId;
+    knob.classList.remove("spring");
+    try{ track.setPointerCapture(e.pointerId); }catch(err){}
+    apply(e);
+  });
+  track.addEventListener("pointermove", function(e){ if(active && e.pointerId === pid) apply(e); });
+  track.addEventListener("pointerup", function(e){ if(e.pointerId === pid) release(); });
+  track.addEventListener("pointercancel", release);
+  track.addEventListener("lostpointercapture", function(){ if(active) release(); });
+  track.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+})();
+/* proportional turn: 120 ms cycle, key held for a fraction that grows with deflection */
+var turnPhase = 0;
+setInterval(function(){
+  var v = sliderVal;
+  if(Math.abs(v) < 0.15){ srcReleaseAll("slider"); turnPhase = 0; return; }
+  var code  = v < 0 ? K.LEFT : K.RIGHT;
+  var other = v < 0 ? K.RIGHT : K.LEFT;
+  srcUp("slider", other);
+  var frac = 0.3 + 0.7 * Math.abs(v);
+  turnPhase = (turnPhase + 40) % 120;
+  if(turnPhase < frac * 120) srcDown("slider", code); else srcUp("slider", code);
+}, 40);
+
+/* canvas tap focuses for keyboard */
+canvas.addEventListener("pointerdown", function(){ try{ canvas.focus(); }catch(e){} });
+
+/* prevent page scroll on game keys (desktop testing) */
+document.addEventListener("keydown", function(e){
+  if(engineState === "running" && [32,37,38,39,40,9].indexOf(e.keyCode) >= 0) e.preventDefault();
+}, true);
+
+/* ---------- keyboard test readout (PAD / KEYS TEST panel) ----------
+   Observe-only: these listeners never inject keys into the engine —
+   they just report what the WebView actually received, so a wired USB
+   or Bluetooth keyboard can be verified on the Charm itself. */
+var kbDownCount = 0, kbRecentList = [];
+function kbLabel(e){
+  var name = e.key === " " ? "Space" : (e.key || "?");
+  var code = e.code || ("keyCode " + e.keyCode);
+  return name + " / " + code;
+}
+window.addEventListener("keydown", function(e){
+  kbDownCount++;
+  var lbl = kbLabel(e);
+  var lastEl = $("kbLast"); if(lastEl) lastEl.textContent = lbl;
+  var cntEl = $("kbCount"); if(cntEl) cntEl.textContent = String(kbDownCount);
+  kbRecentList.unshift(lbl);
+  if(kbRecentList.length > 5) kbRecentList.pop();
+  var recEl = $("kbRecent"); if(recEl) recEl.textContent = kbRecentList.join("  ·  ");
+}, true);
+window.addEventListener("keyup", function(e){
+  var lastEl = $("kbLast"); if(lastEl) lastEl.textContent = kbLabel(e) + " (released)";
+}, true);
+
+/* ---------- panels ---------- */
+function openPanel(id){ $(id).classList.add("open"); }
+function closePanels(){ $("padPanel").classList.remove("open"); $("aboutPanel").classList.remove("open"); var vp = $("volPanel"); if(vp) vp.classList.remove("open"); }
+$("btnPad").addEventListener("click", function(){ closePanels(); openPanel("padPanel"); });
+$("btnAbout").addEventListener("click", function(){ closePanels(); openPanel("aboutPanel"); });
+$("btnVol").addEventListener("click", function(){ closePanels(); openPanel("volPanel"); });
+Array.prototype.forEach.call(document.querySelectorAll("[data-close]"), function(b){
+  b.addEventListener("click", closePanels);
+});
+
+/* ---------- gamepad: engine input + PAD TEST ---------- */
+var padIndex = null, padPrev = [], padAxesPrev = [false,false,false,false,false,false];
+window.addEventListener("gamepadconnected", function(e){
+  padIndex = e.gamepad.index;
+  $("gpStatus").textContent = "Connected";
+  setStatus("Gamepad connected: " + e.gamepad.id.slice(0, 42));
+});
+window.addEventListener("gamepaddisconnected", function(e){
+  if(padIndex === e.gamepad.index) padIndex = null;
+  $("gpStatus").textContent = "Disconnected — no gamepad";
+  srcReleaseAll("pad"); srcReleaseAll("padax");
+});
+function connGuess(id){
+  var s = (id || "").toLowerCase();
+  if(s.indexOf("bluetooth") >= 0 || s.indexOf("wireless") >= 0) return "Bluetooth (guess from name)";
+  if(s.indexOf("usb") >= 0 || s.indexOf("xbox") >= 0 || s.indexOf("vendor") >= 0) return "USB (guess from name)";
+  return "Unknown — API can't tell (guess: check how you paired it)";
+}
+function axisBtn(idx, cond, code){
+  if(cond && !padAxesPrev[idx]){ padAxesPrev[idx] = true; srcDown("padax", code); }
+  if(!cond && padAxesPrev[idx]){ padAxesPrev[idx] = false; srcUp("padax", code); }
+}
+function pollPad(){
+  var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  var gp = null;
+  if(padIndex !== null && pads[padIndex]) gp = pads[padIndex];
+  if(!gp){ for(var i=0;i<pads.length;i++){ if(pads[i]){ gp = pads[i]; padIndex = i; break; } } }
+  if(gp){
+    /* PAD TEST readouts */
+    $("gpStatus").textContent = "Connected";
+    $("gpId").textContent = gp.id;
+    $("gpMap").textContent = gp.mapping || "(none reported)";
+    $("gpGuess").textContent = connGuess(gp.id);
+    $("gpCounts").textContent = gp.buttons.length + " buttons / " + gp.axes.length + " axes";
+    var pb = $("padBtns");
+    if(pb.children.length !== gp.buttons.length){
+      pb.innerHTML = "";
+      gp.buttons.forEach(function(b, i){ var d = document.createElement("div"); d.className = "pbtn"; d.textContent = "B" + i; pb.appendChild(d); });
+      var pa = $("padAxes"); pa.innerHTML = "";
+      gp.axes.forEach(function(a, i){
+        var row = document.createElement("div"); row.className = "axrow";
+        row.innerHTML = "<span>A" + i + "</span><div class='bar'><i></i></div><span class='v'>0.00</span>";
+        pa.appendChild(row);
+      });
+    }
+    gp.buttons.forEach(function(b, i){ var d = pb.children[i]; if(d) d.className = "pbtn" + (b.pressed ? " on" : ""); });
+    var pa2 = $("padAxes");
+    gp.axes.forEach(function(a, i){
+      var row = pa2.children[i]; if(!row) return;
+      var dot = row.querySelector("i"), v = row.querySelector(".v");
+      dot.style.left = "calc(" + ((a + 1) / 2 * 100).toFixed(1) + "% - 4px)";
+      v.textContent = a.toFixed(2);
+    });
+    /* engine input */
+    if(engineState === "running"){
+      var ax = gp.axes, dz = 0.42;
+      axisBtn(0, ax[1] < -dz, K.W);  axisBtn(1, ax[1] > dz, K.S);
+      axisBtn(2, ax[0] < -dz, K.A);  axisBtn(3, ax[0] > dz, K.D);
+      axisBtn(4, ax[2] < -dz, K.LEFT); axisBtn(5, ax[2] > dz, K.RIGHT);
+      var map = { 7:K.FIRE, 0:K.FIRE, 1:K.USE, 12:K.W, 13:K.S, 14:K.LEFT, 15:K.RIGHT, 4:K.A, 5:K.D, 2:K.RUN };
+      gp.buttons.forEach(function(b, i){
+        var code = map[i]; if(!code) return;
+        var was = !!padPrev[i];
+        if(b.pressed && !was) srcDown("pad", code);
+        if(!b.pressed && was) srcUp("pad", code);
+      });
+      /* start/select as momentary Enter/Esc */
+      [[9, K.ENTER], [8, K.ESC]].forEach(function(pair){
+        var b = gp.buttons[pair[0]]; if(!b) return;
+        var was = !!padPrev[pair[0] + 100];
+        if(b.pressed && !was){ padPrev[pair[0] + 100] = true; srcDown("pad", pair[1]); setTimeout(function(){ srcUp("pad", pair[1]); }, 90); }
+        if(!b.pressed) padPrev[pair[0] + 100] = false;
+      });
+      gp.buttons.forEach(function(b, i){ padPrev[i] = b.pressed; });
+    }
+  }
+  requestAnimationFrame(pollPad);
+}
+requestAnimationFrame(pollPad);
+
+$("btnRumble").addEventListener("click", function(){
+  var note = $("rumbleNote");
+  var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  var gp = padIndex !== null ? pads[padIndex] : null;
+  if(!gp){ note.textContent = "No gamepad connected yet — press any pad button first."; return; }
+  try{
+    if(gp.vibrationActuator && gp.vibrationActuator.playEffect){
+      gp.vibrationActuator.playEffect("dual-rumble", { duration: 400, strongMagnitude: 0.9, weakMagnitude: 0.5 })
+        .then(function(){ note.textContent = "Rumble sent (dual-rumble, 400 ms)."; })
+        .catch(function(e){ note.textContent = "Rumble failed: " + e.message; });
+    } else { note.textContent = "This controller/browser exposes no vibrationActuator."; }
+  }catch(e){ note.textContent = "Rumble error: " + e.message; }
+  try{ if(navigator.vibrate) navigator.vibrate(30); }catch(e){}
+});
+
+/* ---------- boot the real engine ---------- */
+var ARGS = ["-iwad", "doom1.wad", "-window", "-nogui", "-nomusic", "-config", "default.cfg"];
+function startEngine(){
+  if(engineState === "loading" || engineState === "running") return;
+  if(typeof WebAssembly === "undefined"){
+    setBoot("This WebView has no WebAssembly support — the real engine cannot run here.", true);
+    btnRetry.style.display = "block"; return;
+  }
+  engineState = "loading";
+  btnStart.disabled = true;
+  setBoot("Loading engine glue…", false);
+  setStatus("Loading Chocolate Doom WASM…");
+  try{ var AC = window.AudioContext || window.webkitAudioContext; if(AC){ var ac = new AC(); if(ac.state === "suspended") ac.resume(); } }catch(e){}
+
+  window.Module = {
+    canvas: canvas,
+    noInitialRun: true,
+    locateFile: function(path){ return "assets/" + path; },
+    preRun: [function(){
+      try{
+        Module.FS.createPreloadedFile("", "doom1.wad", "assets/doom1.wad", true, true);
+        Module.FS.createPreloadedFile("", "default.cfg", "assets/default.cfg", true, true);
+      }catch(e){ setBoot("Failed to stage WAD/config: " + e.message, true); }
+    }],
+    onRuntimeInitialized: function(){
+      applyVolume(); updateVolUI();
+      runtimeReady = true; engineState = "running";
+      setBoot("Engine running.", false);
+      bootEl.style.display = "none";
+      setStatus("DOOM running — stick moves, slider turns, USE opens doors.");
+      try{
+        canvas.style.width = "480px"; canvas.style.height = "360px";
+        var cm = window.callMain || Module.callMain;
+        cm(ARGS);
+        canvas.focus();
+      }catch(e){
+        engineState = "error";
+        bootEl.style.display = "flex";
+        setBoot("Engine crashed on start: " + e.message, true);
+        btnRetry.style.display = "block"; btnStart.disabled = false;
+      }
+    },
+    print: function(t){ console.log(t); if(t && t.indexOf("doom:") === 0) setStatus(t); },
+    printErr: function(t){ console.error(t); },
+    setStatus: function(t){ if(t) setBoot("Engine: " + t, false); },
+    totalDependencies: 0,
+    monitorRunDependencies: function(left){
+      this.totalDependencies = Math.max(this.totalDependencies, left);
+      if(engineState === "loading")
+        setBoot(left ? ("Downloading engine + WAD… (" + (this.totalDependencies - left) + "/" + this.totalDependencies + ")") : "All downloads complete — starting engine…", false);
+    }
+  };
+  var s = document.createElement("script");
+  s.src = "assets/websockets-doom.js";
+  s.onerror = function(){
+    engineState = "error";
+    setBoot("Could not load assets/websockets-doom.js — the engine glue failed to fetch. Check the app files and retry.", true);
+    setStatus("Engine load FAILED — see title screen.");
+    btnRetry.style.display = "block"; btnStart.disabled = false;
+  };
+  document.body.appendChild(s);
+}
+btnStart.addEventListener("click", startEngine);
+btnRetry.addEventListener("click", function(){ location.reload(); });
+
+/* resume SDL audio context on any tap (Charm WebView gesture gate) */
+document.addEventListener("pointerdown", function(){
+  try{
+    var M = window.Module;
+    if(M && M.SDL && M.SDL.audioContext && M.SDL.audioContext.state === "suspended") M.SDL.audioContext.resume();
+  }catch(e){}
+  applyVolume();
+}, true);
+
+document.addEventListener("contextmenu", function(e){ if(e.target === canvas) e.preventDefault(); });
+})();
+</script>
+</body>
+</html>
